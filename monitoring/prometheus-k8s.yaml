@@ -1,0 +1,204 @@
+# Prometheus + Grafana for ShopMicro.
+# Grafana is auto-provisioned: Prometheus datasource and the ShopMicro
+# dashboard load on startup, no manual import needed.
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: prometheus, namespace: shopmicro}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {name: prometheus}
+rules:
+- apiGroups: [""]
+  resources: [nodes, nodes/proxy, services, endpoints, pods]
+  verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: {name: prometheus}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: prometheus}
+subjects:
+- {kind: ServiceAccount, name: prometheus, namespace: shopmicro}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: prometheus-config, namespace: shopmicro}
+data:
+  prometheus.yml: |
+    global: {scrape_interval: 15s}
+    scrape_configs:
+      - job_name: shopmicro-app
+        static_configs:
+          - targets: ["frontend-service:5000", "product-service:5001", "order-service:5002"]
+      - job_name: kube-state-metrics
+        static_configs:
+          - targets: ["kube-state-metrics:8080"]
+      - job_name: kubernetes-cadvisor
+        scheme: https
+        tls_config: {insecure_skip_verify: true}
+        bearer_token_file: /var/run/secrets/kubernetes.io/serviceaccount/token
+        kubernetes_sd_configs:
+          - role: node
+        relabel_configs:
+          - action: labelmap
+            regex: __meta_kubernetes_node_label_(.+)
+          - target_label: __address__
+            replacement: kubernetes.default.svc:443
+          - source_labels: [__meta_kubernetes_node_name]
+            regex: (.+)
+            target_label: __metrics_path__
+            replacement: /api/v1/nodes/${1}/proxy/metrics/cadvisor
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: prometheus, namespace: shopmicro}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: prometheus}}
+  template:
+    metadata: {labels: {app: prometheus}}
+    spec:
+      serviceAccountName: prometheus
+      containers:
+      - name: prometheus
+        image: prom/prometheus:latest
+        ports: [{containerPort: 9090}]
+        volumeMounts: [{name: config, mountPath: /etc/prometheus}]
+      volumes:
+      - name: config
+        configMap: {name: prometheus-config}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: prometheus, namespace: shopmicro}
+spec:
+  type: NodePort
+  selector: {app: prometheus}
+  ports: [{port: 9090, targetPort: 9090, nodePort: 30090}]
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: grafana-provisioning, namespace: shopmicro}
+data:
+  datasource.yml: |
+    apiVersion: 1
+    datasources:
+      - name: Prometheus
+        type: prometheus
+        access: proxy
+        url: http://prometheus:9090
+        isDefault: true
+  dashboard-provider.yml: |
+    apiVersion: 1
+    providers:
+      - name: shopmicro
+        type: file
+        options:
+          path: /var/lib/grafana/dashboards
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: grafana-dashboard, namespace: shopmicro}
+data:
+  shopmicro.json: |
+    {
+      "title": "ShopMicro Monitoring",
+      "uid": "shopmicro",
+      "panels": [
+        {
+          "title": "HTTP Requests per Service",
+          "type": "timeseries",
+          "targets": [
+            {
+              "expr": "rate(http_requests_total[1m])",
+              "legendFormat": "{{service}}"
+            }
+          ]
+        },
+        {
+          "title": "Pod CPU Usage",
+          "type": "timeseries",
+          "targets": [
+            {
+              "expr": "sum(rate(container_cpu_usage_seconds_total{namespace='shopmicro'}[1m])) by (pod)"
+            }
+          ]
+        },
+        {
+          "title": "Pod Memory Usage",
+          "type": "timeseries",
+          "targets": [
+            {
+              "expr": "container_memory_working_set_bytes{namespace='shopmicro'}"
+            }
+          ]
+        },
+        {
+          "title": "Running Replicas (Frontend)",
+          "type": "stat",
+          "targets": [
+            {
+              "expr": "kube_deployment_status_replicas_available{deployment='frontend-service'}"
+            }
+          ]
+        },
+        {
+          "title": "Container Restarts",
+          "type": "stat",
+          "targets": [
+            {
+              "expr": "sum(kube_pod_container_status_restarts_total{namespace='shopmicro'})"
+            }
+          ]
+        },
+        {
+          "title": "Service Uptime",
+          "type": "timeseries",
+          "targets": [
+            {
+              "expr": "uptime_seconds",
+              "legendFormat": "{{service}}"
+            }
+          ]
+        }
+      ],
+      "templating": {
+        "list": []
+      },
+      "schemaVersion": 39
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: grafana, namespace: shopmicro}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: grafana}}
+  template:
+    metadata: {labels: {app: grafana}}
+    spec:
+      containers:
+      - name: grafana
+        image: grafana/grafana:latest
+        ports: [{containerPort: 3000}]
+        env:
+        - {name: GF_SECURITY_ADMIN_PASSWORD, value: admin123}
+        volumeMounts:
+        - {name: provisioning-datasources, mountPath: /etc/grafana/provisioning/datasources}
+        - {name: provisioning-dashboards, mountPath: /etc/grafana/provisioning/dashboards}
+        - {name: dashboard, mountPath: /var/lib/grafana/dashboards}
+      volumes:
+      - name: provisioning-datasources
+        configMap: {name: grafana-provisioning, items: [{key: datasource.yml, path: datasource.yml}]}
+      - name: provisioning-dashboards
+        configMap: {name: grafana-provisioning, items: [{key: dashboard-provider.yml, path: dashboard-provider.yml}]}
+      - name: dashboard
+        configMap: {name: grafana-dashboard}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: grafana, namespace: shopmicro}
+spec:
+  type: NodePort
+  selector: {app: grafana}
+  ports: [{port: 3000, targetPort: 3000, nodePort: 30300}]

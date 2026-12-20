@@ -1,0 +1,45 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: product-service
+  namespace: shopmicro
+  labels: {app: product-service}
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: {maxSurge: 1, maxUnavailable: 0}
+  selector: {matchLabels: {app: product-service}}
+  template:
+    metadata:
+      labels: {app: product-service}
+      annotations: {prometheus.io/scrape: "true", prometheus.io/port: "5001", prometheus.io/path: "/metrics"}
+    spec:
+      containers:
+      - name: product-service
+        image: naeemhck/shopmicro-product:latest
+        imagePullPolicy: Always
+        ports: [{containerPort: 5001}]
+        env:
+        - {name: PORT, value: "5001"}
+        resources:
+          requests: {cpu: "100m", memory: "128Mi"}
+          limits: {cpu: "500m", memory: "256Mi"}
+        readinessProbe:
+          httpGet: {path: /health, port: 5001}
+          initialDelaySeconds: 5
+          periodSeconds: 10
+        livenessProbe:
+          httpGet: {path: /health, port: 5001}
+          initialDelaySeconds: 15
+          periodSeconds: 20
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: product-service
+  namespace: shopmicro
+spec:
+  type: ClusterIP
+  selector: {app: product-service}
+  ports: [{port: 5001, targetPort: 5001}]

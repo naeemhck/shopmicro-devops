@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.venv/
+.venv-functional/
+test-results.xml
+functional-results.xml
+screenshots/

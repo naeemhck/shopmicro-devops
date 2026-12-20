@@ -1,0 +1,66 @@
+{
+  "title": "ShopMicro Monitoring",
+  "uid": "shopmicro",
+  "panels": [
+    {
+      "title": "HTTP Requests per Service",
+      "type": "timeseries",
+      "targets": [
+        {
+          "expr": "rate(http_requests_total[1m])",
+          "legendFormat": "{{service}}"
+        }
+      ]
+    },
+    {
+      "title": "Pod CPU Usage",
+      "type": "timeseries",
+      "targets": [
+        {
+          "expr": "sum(rate(container_cpu_usage_seconds_total{namespace='shopmicro'}[1m])) by (pod)"
+        }
+      ]
+    },
+    {
+      "title": "Pod Memory Usage",
+      "type": "timeseries",
+      "targets": [
+        {
+          "expr": "container_memory_working_set_bytes{namespace='shopmicro'}"
+        }
+      ]
+    },
+    {
+      "title": "Running Replicas (Frontend)",
+      "type": "stat",
+      "targets": [
+        {
+          "expr": "kube_deployment_status_replicas_available{deployment='frontend-service'}"
+        }
+      ]
+    },
+    {
+      "title": "Container Restarts",
+      "type": "stat",
+      "targets": [
+        {
+          "expr": "sum(kube_pod_container_status_restarts_total{namespace='shopmicro'})"
+        }
+      ]
+    },
+    {
+      "title": "Service Uptime",
+      "type": "timeseries",
+      "targets": [
+        {
+          "expr": "uptime_seconds",
+          "legendFormat": "{{service}}"
+        }
+      ]
+    }
+  ],
+  "templating": {
+    "list": []
+  },
+  "schemaVersion": 39
+}
