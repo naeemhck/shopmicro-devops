@@ -21,7 +21,7 @@ pipeline {
         }
 
         stage('2. Code Build') {
-            agent { docker { image 'python:3.12-slim'; reuseNode true } }
+            agent { docker { image 'python:3.12-slim'; args '-u root:root'; reuseNode true } }
             steps {
                 sh '''
                   for svc in frontend product order; do
@@ -34,7 +34,7 @@ pipeline {
         }
 
         stage('3. Unit Testing') {
-            agent { docker { image 'python:3.12-slim'; reuseNode true } }
+            agent { docker { image 'python:3.12-slim'; args '-u root:root'; reuseNode true } }
             steps {
                 sh 'pip install flask requests pytest && python -m pytest tests/unit -v --junitxml=test-results.xml'
             }
