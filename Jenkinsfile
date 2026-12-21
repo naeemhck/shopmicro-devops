@@ -119,18 +119,12 @@ pipeline {
 
         stage('8. Cleanup') {
             steps {
-                input message: 'Verify application and monitoring, then proceed to cleanup?', ok: 'Cleanup'
-                sh '''
-                  kubectl delete -f monitoring/prometheus-k8s.yaml -f monitoring/kube-state-metrics.yaml --ignore-not-found
-                  kubectl delete -f k8s/hpa.yaml -f k8s/frontend.yaml -f k8s/order.yaml -f k8s/product.yaml -f k8s/database.yaml --ignore-not-found
-                  kubectl delete namespace shopmicro --ignore-not-found
-                  docker rm -f $(docker ps -aq --filter name=shopmicro) 2>/dev/null || true
-                  docker rmi $DOCKERHUB_USER/shopmicro-frontend:latest $DOCKERHUB_USER/shopmicro-frontend:$IMAGE_TAG \
-                             $DOCKERHUB_USER/shopmicro-product:latest $DOCKERHUB_USER/shopmicro-product:$IMAGE_TAG \
-                             $DOCKERHUB_USER/shopmicro-order:latest $DOCKERHUB_USER/shopmicro-order:$IMAGE_TAG || true
-                  docker image prune -f
-                  docker logout || true
-                '''
+                // Cleanup is intentionally skipped so the live deployment
+                // (app, Prometheus, Grafana) stays up for verification/demo.
+                // To tear down manually:
+                //   kubectl delete namespace shopmicro --ignore-not-found
+                //   docker image prune -f
+                echo 'Cleanup skipped: deployment kept running for verification.'
             }
         }
     }
