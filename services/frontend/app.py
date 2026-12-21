@@ -61,13 +61,13 @@ def home():
     async function load(){const r=await fetch('/api/products');const d=await r.json();
     document.getElementById('products').innerHTML=d.map(p=>
       '<li><div class="picon">'+(icons[p.id]||'📦')+'</div><div class="pname">'+p.name+'</div>'+
-      '<div class="pid">Product #'+p.id+'</div><div class="price">Rs '+p.price.toLocaleString()+'</div></li>').join('');}
+      '<div class="pid">Product #'+p.id+'</div><div class="price">Rs '+p.price+'</div></li>').join('');}
     async function order(){const body={product_id:+document.getElementById('product-id').value,
       quantity:+document.getElementById('quantity').value};
       const r=await fetch('/api/orders',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
       const d=await r.json();const el=document.getElementById('order-result');
       el.className=r.ok?'ok':'err';
-      el.textContent=r.ok?'✓ Order placed: #'+d.id+' '+d.product_name+' x'+d.quantity+' = Rs '+d.total.toLocaleString()
+      el.textContent=r.ok?'✓ Order placed: #'+d.id+' '+d.product_name+' x'+d.quantity+' = Rs '+d.total
         :'Order failed: '+(d.error||r.status);}
     load();
     </script></body></html>"""
